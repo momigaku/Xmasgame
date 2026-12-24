@@ -182,7 +182,7 @@ const 設定 = {
       最後の言葉: "試練クリア、おめでとう！\nメリークリスマス！ ワン！" },
     小三: { 仮: false, 方式: "指令",
       見出し: "もみとがくからの おしらせ",
-      プレゼント場所: "enc:YkebEB1DpH43FnYHSzRMEjpcbhpeh++PhBKjrXBRw/L4t+bJjM7aZuo1tUwMBUgxKygwVTRWcg==,
+      プレゼント場所: "enc:YkebEB1DpH43FnYHSzRMEjpcbhpeh++PhBKjrXBRw/L4t+bJjM7aZuo1tUwMBUgxKygwVTRWcg==",
       ひとこと: "これが 僕たちからの プレゼントだよ！",
       ボタン: "🐬 やったー！",
       最後の言葉: "しれん クリア、おめでとう！\n12月27日を たのしみに してね！ ワン！" }
@@ -426,7 +426,7 @@ function cipherCells(text, shift) {               // 五十音をずらして1�
 /* ═════════ 保存 ═════════ */
 const params = new URLSearchParams(location.search);
 const URL_ROLE = { chu1: "中一", sho3: "小三" }[params.get("role")] || null;   // ?role=chu1 / ?role=sho3 で係を固定
-const SAVE = "santa-haitatsu-miss" + (params.get("slot") ? "-" + params.get("slot") : "") + (URL_ROLE ? "-" + params.get("role") : "");
+const SAVE = "momigaku-shiren-1225" + (params.get("slot") ? "-" + params.get("slot") : "") + (URL_ROLE ? "-" + params.get("role") : "");
 const fresh = () => ({ role: null, stage: 0, phase: "story", hints: 0, best: 0, hits: 0, sound: false });
 // 中一と小三は、進み具合を別々に保存する（1台のスマホを順番に使ってもよい）
 const KEY_OF = r => SAVE + "-" + r;
@@ -440,13 +440,14 @@ try {                                             // 前の版の保存を引き
   if (old && old.role && !localStorage.getItem(KEY_OF(old.role))) localStorage.setItem(KEY_OF(old.role), JSON.stringify(old));
   localStorage.removeItem(SAVE);
 } catch (e) {}
-let S = URL_ROLE ? loadChild(URL_ROLE) : fresh();
+let S = fresh();
 let testKeep = null;                              // テスト中は、本来の進み具合をここに預けて保存を止める
 function save() { if (testKeep || !S.role) return; try { localStorage.setItem(KEY_OF(S.role), JSON.stringify(S)); } catch (e) {} }
 
 /* ═════════ 進行 ═════════ */
 const STAGES = [{ k: "散歩" }, { k: "謎", n: 0 }, { k: "縄跳び" }];   // お散歩 → 手紙さがし → 煩悩縄跳び → 最後
-const LAST = STAGES.length;                       // = 最終暗号
+const LAST = STAGES.length;
+if (URL_ROLE) S = loadChild(URL_ROLE);           // QRコード（?role=）で開いた時は、その子の続きから                       // = 最終暗号
 const kari = o => o && o.仮 ? "（仮）" : "";          // まだ決まっていない項目の印
 const SOLO = true;               // true なら1人ずつ遊ぶ
 const other = r => r === "中一" ? "小三" : "中一";
@@ -521,8 +522,10 @@ function title() {
       ${TESTS.map(([n, stage, phase]) => `<div class="tr"><span>${n}${rowKari(stage, phase)}${placeNote(stage, phase)}</span>${["中一", "小三"].map(r =>
         `<button class="mini" data-test="${stage},${phase}" data-as="${r}" aria-label="${n.replace("<br>", " ")} ${NM(r)}">開く</button>`).join("")}</div>`).join("")}</section>` : ""}</div>`);
   const h = $("#ttl"); let tm = 0;
-  h.addEventListener("pointerdown", () => { clearTimeout(tm); tm = setTimeout(parentMenu, 設定.親メニューを開く長押しの秒数 * 1000); });
-  for (const e of ["pointerup", "pointercancel", "pointerleave"]) h.addEventListener(e, () => clearTimeout(tm));
+  const start = () => { clearTimeout(tm); tm = setTimeout(parentMenu, 設定.親メニューを開く長押しの秒数 * 1000); };
+  h.addEventListener("touchstart", e => { e.preventDefault(); start(); }, { passive: false });
+  h.addEventListener("mousedown", start);
+  for (const e of ["touchend", "touchcancel", "mouseup", "mouseleave"]) h.addEventListener(e, () => clearTimeout(tm));
   h.addEventListener("contextmenu", e => e.preventDefault());
 }
 
@@ -854,7 +857,7 @@ function launch(kind) {
   });
 }
 // [表示名, ステージ番号, 画面]　"play" はアクションをすぐ始める
-const VERSION = "12月24日 10:35<br>いと：もみとがくがお座り";
+const VERSION = "12月25日 8:00<br>保存をリセット";
 const TESTS = [["はじめの画面", 0, "story"], ["🐕 お散歩", 0, "play"], ["お散歩の説明", 0, "place"], ["✉ 手紙さがし", 1, "place"],
   ["➰ 縄跳び", 2, "play"], ["縄跳びの説明", 2, "place"], ["最後の指令", LAST, "final"], ["🎄 エンディング", LAST, "done"]];
 const rowKari = (i, ph) => i === LAST ? kari({ 仮: 設定.最終暗号.中一.仮 || 設定.最終暗号.小三.仮 }) : ph !== "story" && STAGES[i].k === "謎" ? kari(設定.謎[STAGES[i].n]) : "";
@@ -1197,7 +1200,15 @@ function parentTool() {
 }
 
 /* ═════════ 開始 ═════════ */
-if (params.get("parent") === "1") parentTool(); else title();
+// URLの最後に ?reset=1 を付けて開くと、2人の進み具合を全部消す
+function resetPage() {
+  try { Object.keys(localStorage).filter(k => k.startsWith("santa-haitatsu-miss") || k.startsWith("momigaku-shiren")).forEach(k => localStorage.removeItem(k)); } catch (e) {}
+  S = fresh();
+  page(`<div class="par" style="text-align:center"><h2>リセットしました</h2><p>${NM("中一")}・${NM("小三")}とも「はじめから」になりました。</p></div>
+    <a class="btn gold" style="text-align:center;text-decoration:none;line-height:36px" href="./">ゲームを開く</a>`);
+  try { history.replaceState(null, "", location.pathname); } catch (e) {}
+}
+if (params.get("reset") === "1") resetPage(); else if (params.get("parent") === "1") parentTool(); else if (URL_ROLE) render(); else title();
 </script>
 </body>
 </html>
